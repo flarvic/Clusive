@@ -123,6 +123,36 @@ func TestQueueUpcoming25Limit(t *testing.T) {
 	}
 }
 
+func TestQueueTracksKeepAdderAttribution(t *testing.T) {
+	ps := NewPlaybackState()
+	current := &Track{VideoId: "current"}
+	first := &Track{VideoId: "first"}
+	alice := "member-alice"
+	bob := "member-bob"
+	ps.SetTrack(nil, current, 0, true, nil, nil)
+	ps.SetQueue(&alice, []*Track{current, first}, 0)
+	if ps.Queue[0].AddedByMemberId == nil || *ps.Queue[0].AddedByMemberId != alice {
+		t.Fatal("new queue rows should be attributed to the member who set the queue")
+	}
+
+	addedLater := &Track{VideoId: "later"}
+	ps.SetQueue(&bob, []*Track{current, addedLater, first}, 0)
+	if ps.Queue[2].AddedByMemberId == nil || *ps.Queue[2].AddedByMemberId != alice {
+		t.Fatal("replacing or reordering the queue must preserve existing attribution")
+	}
+	if ps.Queue[1].AddedByMemberId == nil || *ps.Queue[1].AddedByMemberId != bob {
+		t.Fatal("new rows should be attributed to the member who added them")
+	}
+
+	addedViaQueue := &Track{VideoId: "queued"}
+	if ok, reason := ps.AddUpcoming(&bob, []*Track{addedViaQueue}, false); !ok {
+		t.Fatalf("adding a queue row failed: %s", reason)
+	}
+	if ps.Queue[len(ps.Queue)-1].AddedByMemberId == nil || *ps.Queue[len(ps.Queue)-1].AddedByMemberId != bob {
+		t.Fatal("manual queue additions should be attributed to their sender")
+	}
+}
+
 func TestQueueRemoveAndClear(t *testing.T) {
 	ps := NewPlaybackState()
 	current := &Track{VideoId: "curr", Title: "Current"}

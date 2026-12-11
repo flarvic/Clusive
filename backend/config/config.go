@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const defaultAllowedOrigins = "https://bitchord.in,https://bitchord-8bw.pages.dev,https://clusive-songs.vercel.app,http://localhost:5173,http://127.0.0.1:5173"
+const defaultAllowedOrigins = "https://bitchord.in,https://bitchord-8bw.pages.dev,https://clusive-songs.vercel.app,http://localhost:5173,http://127.0.0.1:5173,clusive://app"
 
 func getInt(key string, fallback int) int {
 	val := os.Getenv(key)
@@ -38,6 +38,21 @@ func getCSV(key string, fallback string) []string {
 		}
 	}
 	return res
+}
+
+func allowedOrigins() []string {
+	origins := getCSV("", defaultAllowedOrigins)
+	seen := make(map[string]bool, len(origins))
+	for _, origin := range origins {
+		seen[origin] = true
+	}
+	for _, origin := range getCSV("JAM_ALLOWED_ORIGINS", "") {
+		if !seen[origin] {
+			origins = append(origins, origin)
+			seen[origin] = true
+		}
+	}
+	return origins
 }
 
 func getBool(key string, fallback bool) bool {
@@ -95,7 +110,7 @@ var (
 	WebSocketMaxBytes    = int64(getInt("JAM_WEBSOCKET_MAX_BYTES", 16*1024))
 	ConnectionIdleMs     = int64(getInt("JAM_CONNECTION_IDLE_MS", 15*60*1000))
 	FrameRatePerSecond   = float64(getInt("JAM_FRAME_RATE_PER_SECOND", 30))
-	AllowedOrigins       = getCSV("JAM_ALLOWED_ORIGINS", defaultAllowedOrigins)
+	AllowedOrigins       = allowedOrigins()
 	TrustProxy           = getBool("JAM_TRUST_PROXY", false)
 	PublicOrigin         = getOrigin("JAM_PUBLIC_ORIGIN")
 	Port                 = getInt("PORT", 8000)

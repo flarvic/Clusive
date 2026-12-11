@@ -30,12 +30,13 @@ func NewPartyError(status int, code, message string) *PartyError {
 
 // Track represents a song with metadata needed for display and synchronization.
 type Track struct {
-	VideoId      string  `json:"videoId"`
-	Title        string  `json:"title"`
-	Artist       string  `json:"artist"`
-	ThumbnailUrl *string `json:"thumbnailUrl,omitempty"`
-	DurationMs   *int64  `json:"durationMs,omitempty"`
-	FromAutoplay bool    `json:"fromAutoplay"`
+	VideoId         string  `json:"videoId"`
+	Title           string  `json:"title"`
+	Artist          string  `json:"artist"`
+	ThumbnailUrl    *string `json:"thumbnailUrl,omitempty"`
+	DurationMs      *int64  `json:"durationMs,omitempty"`
+	FromAutoplay    bool    `json:"fromAutoplay"`
+	AddedByMemberId *string `json:"addedByMemberId,omitempty"`
 }
 
 func TrackFromWire(raw map[string]interface{}) *Track {
@@ -75,14 +76,19 @@ func TrackFromWire(raw map[string]interface{}) *Track {
 	}
 
 	fromAutoplay, _ := raw["fromAutoplay"].(bool)
+	var addedByMemberId *string
+	if id, ok := raw["addedByMemberId"].(string); ok && id != "" && len(id) <= 128 {
+		addedByMemberId = &id
+	}
 
 	return &Track{
-		VideoId:      vid,
-		Title:        title,
-		Artist:       artist,
-		ThumbnailUrl: thumbPtr,
-		DurationMs:   durPtr,
-		FromAutoplay: fromAutoplay,
+		VideoId:         vid,
+		Title:           title,
+		Artist:          artist,
+		ThumbnailUrl:    thumbPtr,
+		DurationMs:      durPtr,
+		FromAutoplay:    fromAutoplay,
+		AddedByMemberId: addedByMemberId,
 	}
 }
 
@@ -220,6 +226,38 @@ func (p *PlaybackState) SetTrack(
 }
 
 func (p *PlaybackState) SetQueue(memberId *string, queue []*Track, queueIndex int) {
+	previousAttribution := make(map[string][]*string, len(p.Queue))
+	for _, track := range p.Queue {
+		if track == nil {
+			continue
+		}
+		previousAttribution[track.VideoId] = append(previousAttribution[track.VideoId], track.AddedByMemberId)
+	}
+	for _, track := range queue {
+		if track == nil {
+			continue
+		}
+		if previous := previousAttribution[track.VideoId]; len(previous) > 0 {
+			previousAdder := previous[0]
+			if previousAdder != nil {
+				track.AddedByMemberId = previousAdder
+			} else if track.AddedByMemberId != nil && !track.FromAutoplay && memberId != nil {
+				// A duplicate track may already be in history without an adder.
+				// Keep the actor's attribution for the newly queued copy instead
+				// of replacing it with that older nil value.
+				id := *memberId
+				track.AddedByMemberId = &id
+			} else {
+				track.AddedByMemberId = nil
+			}
+			previousAttribution[track.VideoId] = previous[1:]
+		} else if !track.FromAutoplay && memberId != nil {
+			id := *memberId
+			track.AddedByMemberId = &id
+		} else {
+			track.AddedByMemberId = nil
+		}
+	}
 	// The sender's own index wins when it names the playing track. Searching
 	// from the top instead found the copy of that track already in history
 	// whenever it had played before, and every device then showed what came
@@ -343,6 +381,14 @@ func (p *PlaybackState) AddUpcoming(memberId *string, tracks []*Track, playNext 
 	if len(toAdd) > slotsLeft {
 		toAdd = toAdd[:slotsLeft]
 	}
+	for _, track := range toAdd {
+		if !track.FromAutoplay && memberId != nil {
+			id := *memberId
+			track.AddedByMemberId = &id
+		} else {
+			track.AddedByMemberId = nil
+		}
+	}
 	if len(toAdd) == 0 {
 		return false, "no_tracks"
 	}
@@ -355,7 +401,35 @@ func (p *PlaybackState) AddUpcoming(memberId *string, tracks []*Track, playNext 
 		newQ = append(newQ, p.Queue[insertAt:]...)
 		p.Queue = newQ
 	} else {
-		p.Queue = append(p.Queue, toAdd...)
+		// Hand-queued tracks belong after the other hand-queued tracks, but
+		// before the app's AutoPlay suggestions. New suggestions stay at the
+		// end. This keeps repeated queue additions FIFO while ensuring a user's
+		// choice always plays before generated continuation.
+		manual := make([]*Track, 0, len(toAdd))
+		autoplay := make([]*Track, 0, len(toAdd))
+		for _, track := range toAdd {
+			if track.FromAutoplay {
+				autoplay = append(autoplay, track)
+			} else {
+				manual = append(manual, track)
+			}
+		}
+		insertAt := len(p.Queue)
+		start := p.QueueIndex + 1
+		if start < 0 {
+			start = 0
+		}
+		for i := start; i < len(p.Queue); i++ {
+			if p.Queue[i].FromAutoplay {
+				insertAt = i
+				break
+			}
+		}
+		newQ := make([]*Track, 0, len(p.Queue)+len(toAdd))
+		newQ = append(newQ, p.Queue[:insertAt]...)
+		newQ = append(newQ, manual...)
+		newQ = append(newQ, p.Queue[insertAt:]...)
+		p.Queue = append(newQ, autoplay...)
 	}
 
 	p.touchQueue(memberId)

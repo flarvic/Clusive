@@ -110,12 +110,25 @@ func TestIsAllowedOrigin(t *testing.T) {
 func TestClusiveAndLocalOriginsAreAllowedByDefault(t *testing.T) {
 	t.Setenv("JAM_ALLOWED_ORIGINS", "")
 	previous := AllowedOrigins
-	AllowedOrigins = getCSV("JAM_ALLOWED_ORIGINS", defaultAllowedOrigins)
+	AllowedOrigins = allowedOrigins()
 	defer func() { AllowedOrigins = previous }()
 
-	for _, origin := range []string{"https://clusive-songs.vercel.app", "http://localhost:5173", "http://127.0.0.1:5173"} {
+	for _, origin := range []string{"https://clusive-songs.vercel.app", "https://bitchord.in", "http://localhost:5173", "http://127.0.0.1:5173", "clusive://app"} {
 		if !IsAllowedOrigin(origin) {
 			t.Errorf("%s must be allowed to use the built-in party relay", origin)
+		}
+	}
+}
+
+func TestEnvironmentOriginsDoNotReplaceBuiltInApps(t *testing.T) {
+	t.Setenv("JAM_ALLOWED_ORIGINS", "https://staging.example")
+	previous := AllowedOrigins
+	AllowedOrigins = allowedOrigins()
+	defer func() { AllowedOrigins = previous }()
+
+	for _, origin := range []string{"https://clusive-songs.vercel.app", "clusive://app", "https://staging.example"} {
+		if !IsAllowedOrigin(origin) {
+			t.Errorf("%s must be allowed to use the party relay", origin)
 		}
 	}
 }

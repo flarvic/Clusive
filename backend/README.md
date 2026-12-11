@@ -1,4 +1,4 @@
-# BitChord — Listen Together
+# Clusive — Listen Together
 
 The party server behind **Listen together**: create a six-character code, share
 it, and up to five signed-in devices listen to the same thing at the same time.
@@ -151,6 +151,10 @@ Client → server:
 {"type": "control", "action": "previous"}
 {"type": "control", "action": "setHostOnlyControl", "enabled": true}   // host only
 ```
+
+Queue track objects may include `addedByMemberId`; it identifies the member
+who queued the track and is omitted when attribution is unavailable. The relay
+preserves attribution when the queue is reordered.
 
 `setMaxMembers`, `kick` and `setHostOnlyControl` are host-only and answer
 `403 host_only` to anybody else. While `hostOnlyControl` is on, so is every
@@ -335,7 +339,7 @@ Every one of these is optional — `config/config.go` carries the same defaults.
 | `JAM_REQUEST_MAX_BYTES` | `16384` | Maximum REST request size. |
 | `JAM_WEBSOCKET_MAX_BYTES` | `16384` | Maximum incoming WebSocket message size. |
 | `JAM_CONNECTION_IDLE_MS` | `900000` | Close a WebSocket that sends no message for 15 minutes. |
-| `JAM_ALLOWED_ORIGINS` | `https://bitchord.in,https://bitchord-8bw.pages.dev,https://clusive-songs.vercel.app,http://localhost:5173,http://127.0.0.1:5173` | Comma-separated browser Origin allowlist. Native clients send no Origin and remain supported. |
+| `JAM_ALLOWED_ORIGINS` | Additional browser origins; built-in app origins are always allowed | Comma-separated browser origins for staging or custom deployments. Native clients send no Origin and remain supported. |
 | `JAM_TRUST_PROXY` | `false` | Read `X-Forwarded-For` for rate limiting only when a trusted proxy terminates requests. |
 | `JAM_PUBLIC_ORIGIN` | *(none)* | Public origin emitted verbatim in invite deep links, e.g. `https://party.example.com`. Set it when TLS terminates upstream and `X-Forwarded-Proto` may be rewritten or dropped along the way. |
 | `PORT` | `8000` | Port the server listens on. |

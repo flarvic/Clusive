@@ -511,6 +511,17 @@ func TestInviteLanding(t *testing.T) {
 	if !strings.Contains(content, code) {
 		t.Errorf("Expected HTML content to contain party code %s", code)
 	}
+	for _, expected := range []string{
+		"Listen Together on Clusive",
+		"Join Party in Clusive",
+		"property=\"og:image\" content=\"https://bitchord.in/clusive-share.png\"",
+		"property=\"og:image:type\" content=\"image/png\"",
+		"name=\"twitter:card\" content=\"summary_large_image\"",
+	} {
+		if !strings.Contains(content, expected) {
+			t.Errorf("Expected invite page to contain %q", expected)
+		}
+	}
 }
 
 // A browser offers the token as a subprotocol (it cannot set Authorization on
